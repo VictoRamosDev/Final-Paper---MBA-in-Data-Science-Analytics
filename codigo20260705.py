@@ -37,7 +37,7 @@ import lightgbm as LightGBM
 from sklearn.metrics import accuracy_score, auc, classification_report, \
     confusion_matrix, balanced_accuracy_score, roc_auc_score, roc_curve, r2_score, \
     precision_score, recall_score, f1_score, precision_recall_curve
-from scipy import stats
+
 from statsmodels.iolib.summary2 import summary_col
 ## Pré-processamento
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, OneHotEncoder, PolynomialFeatures
@@ -155,6 +155,7 @@ df_datas['AD_time'] = np.where((df_datas['AppointmentDay'].dt.hour >= 5) & (df_d
 #%%
 df_datas.drop(columns=['AppointmentID', 'SD_monthday', 'AD_monthday'], inplace=True)
 #%%
+X.info()
 # Dropando linhas que não estão com dados conforme
 df_datas = df_datas[df_datas['Age'] > 0]
 df_datas = df_datas[df_datas['diff_days'] >= 0]
@@ -201,7 +202,7 @@ x_train['NoShow_Pct'] = (
     .transform(lambda x: x.expanding().mean().shift(1))
 )
 x_train['NoShow_Pct'] = x_train['NoShow_Pct'].fillna(0)
-x_train['NoShow_Pct'].shape
+
 
 #%%
 # Imputando valores de bairro para x_test
@@ -257,7 +258,6 @@ X[colunas_numericas] = scalar.fit_transform(X[colunas_numericas])
 
 
 #%%
-# até aqui ok
 x_train.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
 x_test.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
 X.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
@@ -280,55 +280,22 @@ df_dummizado['NoShow'] = y
 #df_datas = pd.get_dummies(df_datas, drop_first=True, dtype='int')
 #df_datas.drop(columns=['SD_month_11'], inplace=True)
 #df_datas.head()
-# até aqui ok
+
 #%%
 # Doing oversampling with SMOTE to balance the classes in the training set
 smote = SMOTE(random_state=1974)
 x_train_smote, y_train_smote = smote.fit_resample(x_train, y_train)
 #%%
-# 3.1. Dataframe para compilar os resultados dos modelos
+# 3. Dataframe para compilar os resultados dos modelos
 df_resultados = pd.DataFrame(columns=['Modelo', 'Acurácia', 'Precisão', 'Sensibilidade_Recall', 'Especificidade', 'F1-Score', 'ROC AUC', 'fpr', 'tpr', 'tempo_min'])
 df_curvas = pd.DataFrame(columns=['Modelo'])
-#até aqui ok
-#%%
-df_teste = x_test.copy()
-df_teste['NoShow'] = y_test.copy()
-df_teste['NoShowInt'] = np.where(df_teste['NoShow'] == True, 1, 0)
-df_teste.drop(columns=['NoShow'], inplace = True)
-colunas = df_teste.drop(columns=['NoShowInt']).columns
-colunas = ' + '.join(colunas)
-colunas = "NoShowInt ~ " + colunas
-colunas
-#%%
-df_dummizado.head()
-df_dummizado['NoShowInt'] = np.where(df_dummizado['NoShow'] == True, 1, 0)
-df_dummizado.drop(columns=['NoShow'], inplace = True)
-colunas = df_dummizado.drop(columns=['NoShowInt']).columns
-colunas = ' + '.join(colunas)
-colunas = "NoShowInt ~ " + colunas
-colunas
-#%%
-# 3.2. Avaliação de relevância de variáveis através de p-value do teste z de Wald
-modelo_p = sm.Logit.from_formula(colunas,
-                                df_teste).fit()
-modelo_p.summary()
 
-#%%
-chi2 = -2*(-13477-12677)
-pvalue_chi2 = stats.distributions.chi2.sf(chi2, 16)
-pvalue_chi2
+y_test.value_counts()
 
-#%%
-# testando sem no show pct e no show bairro
-x_train.drop(columns=["NoShow_Pct"], inplace=True)
-x_test.drop(columns=["NoShow_Pct"], inplace=True)
-X.drop(columns=["NoShow_Pct"], inplace=True)
-x_train.columns
-x_train.drop(columns=["NoShow_Bairro"], inplace=True)
-x_test.drop(columns=["NoShow_Bairro"], inplace=True)
-X.drop(columns=["NoShow_Bairro"], inplace=True)
-#%%
-#
+19934/(69828)
+14998/(14998 + 37373)
+4936/(4936 + 12521)
+
 #%%
 # 4. MACHINE LEARNING
 # ==========================================
@@ -403,12 +370,9 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_dtc, name='thresholds_
 df_curvas.drop(columns=['Modelo'], inplace=True)
 df_curvas
 
-#%%
-tempo_minutos
-#%%
+
 del time1, time2, tempo_minutos
 # %%
-"""
 # 4.2. DECISION TREE CLASSIFIER WITH SMOTE
 # =============================================
 #%%
@@ -484,7 +448,6 @@ df_curvas
 
 
 del time1, time2, tempo_minutos
-"""
 #%%
 # 4.3. DECISION TREE CLASSIFIER WITH GRID SEARCH CV
 # =============================================
@@ -581,8 +544,7 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_dtc_opt, name='thresho
 df_curvas
 
 del time1, time2, tempo_minutos
-#%%
-"""
+
 #%%
 # 4.4. DECISION TREE CLASSIFIER WITH GRID SEARCH CV and SMOTE
 # =============================================
@@ -679,7 +641,7 @@ df_curvas
 
 del time1, time2, tempo_minutos
 
-"""
+
 #%%
 # 4.5. RANDOM FOREST CLASSIFIER
 # =============================================
@@ -754,8 +716,7 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf, name='thresholds_p
 df_curvas
 
 del time1, time2, tempo_minutos
-#%%
-"""
+
 # %%
 # 4.6. RANDOM FOREST CLASSIFIER WITH SMOTE
 # =============================================
@@ -830,7 +791,6 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf_smote, name='thresh
 df_curvas
 
 del time1, time2, tempo_minutos
-"""
 #%%
 # 4.7. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV
 # =============================================
@@ -934,8 +894,7 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf_opt, name='threshol
 df_curvas
 
 del time1, time2, tempo_minutos
-#%%
-""""
+
 #%%
 # 4.8. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV and SMOTE
 # =============================================
@@ -1033,7 +992,7 @@ df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf_opt_smote, name='th
 df_curvas
 
 df_resultados.head(20)
-"""
+
 #%%
 # 4.9. LOGISTIC REGRESSION
 # =============================================
@@ -1534,27 +1493,27 @@ df_curvas
 del time1, time2, tempo_minutos
 #%%
 df_resultados.head(20)
-df_resultados.to_excel("df_resultadosv12.xlsx")
-df_curvas.to_csv("df_curvasv03.csv")
-df_curvas.to_excel("df_curvasv03.xlsx")
+df_resultados.to_excel("df_resultadosv11.xlsx")
+df_curvas.to_csv("df_curvasv02.csv")
+df_curvas.to_excel("df_curvasv02.xlsx")
 
-#%%
 import joblib
-joblib.dump(class_dtc,'class_dtc_20260902.pkl')
-#joblib.dump(class_dtc_smote,'class_dtc_smote.pkl')
+joblib.dump(class_dtc,'class_dtc.pkl')
+joblib.dump(class_dtc_smote,'class_dtc_smote.pkl')
 joblib.dump(class_dtc_optimal,'class_dtc_optimal.pkl')
-#joblib.dump(class_dtc_gs_smote,'class_dtc_gs_smote.pkl')
-joblib.dump(class_rf,'class_rf_20260902.pkl')
-#joblib.dump(class_rf_smote,'class_rf_smote.pkl')
-joblib.dump(class_rf_gs,'class_rf_gs_20260902.pkl')
-#joblib.dump(class_rf_gs_smote,'class_rf_gs_smote.pkl')
-joblib.dump(log_reg,'log_reg_20260902.pkl')
-joblib.dump(log_reg_optimal,'log_reg_optimal_20260902.pkl')
-joblib.dump(xgb,'xgb_20260902.pkl')
-joblib.dump(xgb_opt,'xgb_opt_20260902.pkl')
-joblib.dump(lgbm,'lgbm_20260902.pkl')
-joblib.dump(lgbm_gs,'lgbm_gs_20260902.pkl')
+joblib.dump(class_dtc_gs_smote,'class_dtc_gs_smote.pkl')
+joblib.dump(class_rf,'class_rf.pkl')
+joblib.dump(class_rf_smote,'class_rf_smote.pkl')
+joblib.dump(class_rf_gs,'class_rf_gs.pkl')
+joblib.dump(class_rf_gs_smote,'class_rf_gs_smote.pkl')
+joblib.dump(log_reg,'log_reg.pkl')
+joblib.dump(log_reg_optimal,'log_reg_optimal.pkl')
+joblib.dump(xgb,'xgb.pkl')
+joblib.dump(xgb_opt,'xgb_opt.pkl')
+joblib.dump(lgbm,'lgbm.pkl')
+joblib.dump(lgbm_gs,'lgbm_gs.pkl')
 
+class_dtc class_dtc_smote class_dtc_optimal class_dtc_gs_smote class_rf class_rf_smote class_rf_gs class_rf_gs_smote log_reg log_reg_optimal xgb xgb_opt lgbm lgbm_gs
 #%%
 
 # 1. Ordenar cronologicamente por paciente e data
@@ -1666,7 +1625,79 @@ plt.show()
 roc_auclog = roc_auc_score(y, y_scores_log)
 print(roc_auclog)
 '''
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# %%
+# Lista de todas as colunas que você usou na fórmula
+colunas_modelo = [
+    'Gender_M', 'Scholarship_1', 'Hipertension_1', 'Diabetes_1', 'SMS_received_1',
+    'Age_group_Child', 'Age_group_Senior', 'SD_month_2', 'SD_month_3',
+    'SD_month_4', 'SD_month_5', 'SD_month_6',
+    'SD_month_12', 'SD_weekmonth_2', 'SD_weekmonth_3', 
+    'SD_weekmonth_4', 'SD_weekmonth_5', 'SD_time_Morning',
+    'SD_time_Night', 'AD_month_5', 'AD_month_6',
+    'AD_weekmonth_2', 'AD_weekmonth_3', 'AD_weekmonth_4',
+    'AD_weekmonth_5'
+]
+
+
+lista_colunas = df_datas.columns.tolist()
+# Mostra a média de NoShow para cada variável. 
+# Se a média for 0.0 ou 1.0, ou se a contagem for muito baixa, essa variável está quebrando o modelo.
+for col in lista_colunas:
+    print(f"\n--- Análise da coluna: {col} ---")
+    print(df_datas.groupby(col)['NoShow'].agg(['count', 'mean']))
+
+# %%
+df_datas.drop(columns=['SD_month_11'], inplace=True)
+# %%
+df.head()
+# %%
+df['test'] = (df['AppointmentDay'].dt.normalize() - df['ScheduledDay'].dt.normalize()).dt.days
+# %%
+df['booleano'] = df['No-show'] == "Yes"
+# %%
+df_test = df.groupby('Handcap', as_index=False)['booleano'].mean()
+# %%
+# Gerando um histograma da distribuição dos valores da coluna 'test'
+# Geração do gráfico de barras
+plt.figure()
+plt.bar(df_test['Handcap'], df_test['booleano'], color='steelblue')
+
+plt.title('Comparação entre Mercados', fontsize=14)
+plt.xlabel('Mercado', fontsize=12)
+plt.ylabel('Test', fontsize=12)
+plt.xticks(rotation=45, ha='right')
+plt.tight_layout()
+# %%
+df_test
+# %%
+'PatientId', 'AppointmentID', 'Neighbourhood', 'ScheduledDay', 'AppointmentDay', 'Alcoholism', 'Handcap'], inplace=True)
+'Age', 'SD_weekday', 'SD_monthday', 'AD_weekday', 'AD_monthday'], inplace=True)
+
+
 #%%
-import joblib
-loaded_model = joblib.load('log_reg_optimal_20260902.pkl')
+medias_bairro_treino = y.groupby(X['Neighbourhood']).mean()
+
+# %%
+X
+# %%
+df_datas.columns
+# %%
+X.columns
 # %%
