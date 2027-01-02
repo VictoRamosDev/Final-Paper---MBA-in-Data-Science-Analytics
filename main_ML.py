@@ -47,13 +47,16 @@ import seaborn
 
 ### 1.2.3. Bibliotecas para quantificar a performance do código / máquina onde está sendo hospedado
 import time
+
+### 1.2.4. Biblioteca para exportação dos modelos de aprendizado de máquina
+import joblib
 #%%
 # 2. DATA IMPORTING
 # ==========================================
 # Importando dados
 df = pd.read_csv(r'No Show Medical Appointments.csv')
 
-# 3. DATA WRANGLING
+# 3. DATA WRANGLING parte 1
 # ==========================================
 
 # 3.1. Colunas object para datetime (é o tipo de dados que armazena)
@@ -93,26 +96,26 @@ df['diff_days'] = (df['AppointmentDay'].dt.normalize() - df['ScheduledDay'].dt.n
 
 ## 4.3. Criando colunas derivadas das variáveis de data
 ### 4.3.1. Criando colunas derivadas da variável Data de realização do agendamento ("ScheduledDay")
-df['SD_weekday'] = df['ScheduledDay'].dt.dayofweek
-df['SD_monthday'] = df['ScheduledDay'].dt.day
-df['SD_month'] = df['ScheduledDay'].dt.month
+df['SD_weekday'] = df['ScheduledDay'].dt.dayofweek #Dia da semana de realização do agendamento
+df['SD_monthday'] = df['ScheduledDay'].dt.day # Dia do mês de realização do agendamento
+df['SD_month'] = df['ScheduledDay'].dt.month # Mês de realização do agendamento
 df['SD_weekmonth'] = np.where(df['SD_monthday'] <= 7, 1,
                                        np.where(df['SD_monthday'] <= 14, 2,
                                                np.where(df['SD_monthday'] <= 21, 3, 
-                                                        np.where(df['SD_monthday'] <= 28, 4, 5))))
+                                                        np.where(df['SD_monthday'] <= 28, 4, 5)))) # Semana do mês de realização do agendamento
 df['SD_time'] = np.where((df['ScheduledDay'].dt.hour >= 5) & (df['ScheduledDay'].dt.hour < 12), 'Morning',
-                                           np.where(df['ScheduledDay'].dt.hour < 18, 'Afternoon', 'Night'))
+                                           np.where(df['ScheduledDay'].dt.hour < 18, 'Afternoon', 'Night')) # Período do dia de realização do agendamento
 
 ## 4.3.2. Criando colunas derivadas da variável Data de realização da consulta ("AppointmentDay")
-df['AD_weekday'] = df['AppointmentDay'].dt.dayofweek
-df['AD_monthday'] = df['AppointmentDay'].dt.day
-df['AD_month'] = df['AppointmentDay'].dt.month
+df['AD_weekday'] = df['AppointmentDay'].dt.dayofweek # Dia da semana de realização da consulta
+df['AD_monthday'] = df['AppointmentDay'].dt.day # Dia do mês de realização da consulta
+df['AD_month'] = df['AppointmentDay'].dt.month # Mês de realização da consulta
 df['AD_weekmonth'] = np.where(df['AD_monthday'] <= 7, 1,
                                        np.where(df['AD_monthday'] <= 14, 2,
                                                np.where(df['AD_monthday'] <= 21, 3, 
-                                                        np.where(df['AD_monthday'] <= 28, 4, 5))))
+                                                        np.where(df['AD_monthday'] <= 28, 4, 5)))) # Semana do mês de realização da consulta
 df['AD_time'] = np.where((df['AppointmentDay'].dt.hour >= 5) & (df['AppointmentDay'].dt.hour < 12), 'Morning',
-                                           np.where(df['AppointmentDay'].dt.hour < 18, 'Afternoon', 'Night'))
+                                           np.where(df['AppointmentDay'].dt.hour < 18, 'Afternoon', 'Night')) # Período do dia de realização da consulta
 
 #%%
 df.drop(columns=[
@@ -123,30 +126,32 @@ df.drop(columns=[
     ], inplace=True)
 
 #%%
-# 5. DATA CLEANING
+# 5. DATA CLEANING parte 1
 # ==========================================
 # Dropando linhas que não estão com dados conforme
-df = df[df['Age'] > 0] # Não existem pessoas com idade negativa. Qualquer observação com dados desta natureza foi ignorada
+df = df[df['Age'] > 0] # Não existem pessoas com idade negativa. Qualquer observação com dados desta natureza foi ignoradas
 df = df[df['diff_days'] >= 0] # Se diff_days < 0, a consulta aconteceu antes mesmo de ser marcada, o que é logicamente impossível. Portanto, qualquer observação com dados desta natureza foi ignorada
 
 #%%
-## seção sobre divisão de base de dados aqui
+## 6. DATA SPLITING
+## Divisão da base de dados entre treino e testes
 
-X = df
-y = df['NoShow']
+X = df # Dataframe completo. Mais à frente no código a coluna objetivo "NoShow" será retirada deste objeto.
+y = df['NoShow'] # Objeto contendo apeans a variável objetivo da base de dados
 
 
-x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1974)
+x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1974) # Divisão da base de dados em treino e teste. 25% dos dados serão utilizados para teste e 75% para treino. O random_state é utilizado para garantir que a divisão seja sempre a mesma, garantindo reprodutibilidade do código, e 1974 foi escolhido como uma homenagem à minha mãe.
 
 #%%
-# Calculando métricas apenas em x_train para evitar data leakage indireto
+# 7. FEATURE ENGINEERING parte 2
+# 7.1. Calculando métricas apenas em x_train para evitar data leakage indireto
 
-## Métrica de bairros
+## 7.1.1. Métrica de bairros: taxa média de falta por bairro baseado no passado
 x_train['NoShow_Bairro'] = (x_train.groupby('Neighbourhood')['NoShow'].transform('sum') - X['NoShow']) /\
     (df.groupby('Neighbourhood')['Neighbourhood'].transform('count') - 1)
 x_train['NoShow_Bairro'] = x_train['NoShow_Bairro'].fillna(0)
 
-## Métrica de taxa média de falta por paciente baseado no passado
+## 7.1.2. Métrica de taxa média de falta por paciente baseado no passado
 x_train = x_train.sort_values(['PatientId', 'AppointmentDay'])
 x_train['NoShow_Pct'] = (
     x_train.groupby('PatientId')['NoShow']
@@ -155,90 +160,84 @@ x_train['NoShow_Pct'] = (
 x_train['NoShow_Pct'] = x_train['NoShow_Pct'].fillna(0)
 
 #%%
-# Imputando valores de bairro para x_test
-## Métrica de bairros
-medias_bairro = x_train.groupby('Neighbourhood')['NoShow'].mean()
-media_global_treino = medias_bairro.mean()
+## 7.2. Utilizando os valores calculados em x_train para imputar valores em x_test
+## 7.2.1. Imputando valores de métrica de bairros para x_test
 
-x_test['NoShow_Bairro'] = x_test['Neighbourhood'].map(medias_bairro)
-x_test['NoShow_Bairro'] = x_test['NoShow_Bairro'].fillna(media_global_treino)
 
-## Métrica de NoShow por pessoa
-medias_pessoa = x_train.groupby('PatientId')['NoShow'].mean()
-media_global_pessoa = medias_pessoa.mean()
 
-#%%
-x_test['NoShow_Pct'] = x_test['PatientId'].map(medias_pessoa)
-x_test['NoShow_Pct'] = x_test['NoShow_Pct'].fillna(media_global_pessoa)
+medias_bairro = x_train.groupby('Neighbourhood')['NoShow'].mean() # Cálculo da média de falta por bairro utilizando o grupo de testes
+media_global_treino = medias_bairro.mean() # Média global de falta por bairro utilizando o grupo de treino
+x_test['NoShow_Bairro'] = x_test['Neighbourhood'].map(medias_bairro) # Mapeando os valores de média de falta por bairro do grupo de treino para o grupo de teste
+x_test['NoShow_Bairro'] = x_test['NoShow_Bairro'].fillna(media_global_treino) # Preenchendo os valores vazios com a média global de faltas
 
-#%%
-x_train.head()
-#%%
-x_test.head()
+## 7.2.2. Imputando valores de falta por paciente
+medias_pessoa = x_train.groupby('PatientId')['NoShow'].mean() # Cálculo da média de falta por pessoa utilizando o grupo de testes
+media_global_pessoa = medias_pessoa.mean() # Média global de falta por pessoa utilizando o grupo de treino
+x_test['NoShow_Pct'] = x_test['PatientId'].map(medias_pessoa) # Mapeando os valores de média de falta por pessoa do grupo de treino para o grupo de teste
+x_test['NoShow_Pct'] = x_test['NoShow_Pct'].fillna(media_global_pessoa) # Preenchendo os valores vazios com a média global de faltas
 
 #%%
-x_train['NoShow_Pct'].value_counts()
-x_test['NoShow_Pct'].value_counts()
-
-#%%
-# Fazendo todos os cálculos em X para poder utilizar em Regressão Logística
-## Métrica de bairros
+# 7.3. Calculando todas as métricas no objeto X (que não foi dividido em treino e teste) para que seja possível utilizar em Regressão Logística, já que este tipo de algoritmo não necessita de divisão da base de dados
+## 7.3.1. Métrica de bairros
 X['NoShow_Bairro'] = (X.groupby('Neighbourhood')['NoShow'].transform('sum') - X['NoShow']) /\
-    (df.groupby('Neighbourhood')['Neighbourhood'].transform('count') - 1)
-X['NoShow_Bairro'] = X['NoShow_Bairro'].fillna(0)
+    (df.groupby('Neighbourhood')['Neighbourhood'].transform('count') - 1) # Calculando a média de falta por bairro de cada ocorrência
+X['NoShow_Bairro'] = X['NoShow_Bairro'].fillna(0) # Marcação de possível correção: Estudar a viabilidade de mudar este preenchimento para a média global de bairros
 
 
-## Métrica de taxa média de falta por paciente baseado no passado
+## 7.3.2. Métrica de taxa média de falta por paciente baseado no passado
 X = X.sort_values(['PatientId', 'AppointmentDay'])
 X['NoShow_Pct'] = (
     X.groupby('PatientId')['NoShow']
-    .transform(lambda x: x.expanding().mean().shift(1))
-)
-X['NoShow_Pct'] = X['NoShow_Pct'].fillna(0)
+    .transform(lambda x: x.expanding().mean().shift(1)))  # Calculando a média de falta por paciente  de cada ocorrência
+X['NoShow_Pct'] = X['NoShow_Pct'].fillna(0) # Marcação de possível correção: Estudar a viabilidade de mudar este preenchimento para a média global de pacientes
 
 #%%
-# Padronizando dados de números inteiros
+# 8. DATA WRANGLING parte 2
+# 8.1. Padronizando dados de números inteiros para que tenham média 0 e desvio padrão 1, evitando que variáveis com valores maiores tenham mais peso na hora de treinar o modelo
 scalar = StandardScaler()
-colunas_numericas = ['diff_days', 'Age', 'AD_month', 'AD_weekmonth', 'AD_weekday', 'total_comor', 'SD_month', 'SD_weekmonth', 'SD_weekday']
+colunas_numericas = ['diff_days', 'Age', 'AD_month', 'AD_weekmonth', 'AD_weekday', 'total_comor', 'SD_month', 'SD_weekmonth', 'SD_weekday'] # Selecionando apenas as colunas numéricas para padronização
 x_train[colunas_numericas] = scalar.fit_transform(x_train[colunas_numericas])
 x_test[colunas_numericas] = scalar.transform(x_test[colunas_numericas])
-
 X[colunas_numericas] = scalar.fit_transform(X[colunas_numericas])
 
 
 #%%
+# 9. DATA CLEANING parte 2
+# 9.1. Removendo colunas desnecessárias (não foram removidas antes pois foram utilizadas para o cálculo de outras variáveis)
 x_train.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
 x_test.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
 X.drop(columns=['Neighbourhood', 'PatientId', 'AppointmentDay', 'NoShow', 'NoShow', 'ScheduledDay'], inplace=True)
+
+#%%
+# 10. DATA WRANGLING parte 3
+# 10.1. Transformando variáveis categóricas em variáveis dummies (one-hot encoding)
 x_train = pd.get_dummies(x_train, drop_first=True, dtype=int)
 x_test = pd.get_dummies(x_test, drop_first=True, dtype=int)
 X = pd.get_dummies(X, drop_first=True, dtype=int)
 
+# 10.2. Realizando teste para verificar se todos os objetos que contem as variáveis têm a mesma quantidade de colunas
 if not (len(X.columns) == len(x_train.columns) == len(x_test.columns)):
     raise ValueError("Column counts do not match!")
 
 #%%
-df_dummizado = X
-df_dummizado['NoShow'] = y
-
-#%%
-# 3. Dataframe para compilar os resultados dos modelos
+# 11. Dataframe para compilar os resultados dos modelos
+# 11.1. Criando dataframe para compilar os resultados dos modelos
 df_resultados = pd.DataFrame(columns=['Modelo', 'Acurácia', 'Precisão', 'Sensibilidade_Recall', 'Especificidade', 'F1-Score', 'ROC AUC', 'fpr', 'tpr', 'tempo_min'])
+
+# 11.2. Criando dataframe para compilar as curvas ROC e Precision-Recall dos modelos
 df_curvas = pd.DataFrame(columns=['Modelo'])
 
-y_test.value_counts()
-
 #%%
-# 4. MACHINE LEARNING
+# 12. MACHINE LEARNING
 # ==========================================
 #%%
-# 4.1. DECISION TREE CLASSIFIER
+# 12.1. DECISION TREE CLASSIFIER
 # =============================================
+time1 = time.perf_counter() # início do contador para medir o tempo de execução do modelo
 #%%
 ## Criando e treinando o modelo
-time1 = time.perf_counter()
-class_dtc = DecisionTreeClassifier()
-class_dtc.fit(x_train, y_train)
+class_dtc = DecisionTreeClassifier() # criação do modelo sem definição de hiperparâmetros
+class_dtc.fit(x_train, y_train) # treinamento do modelo com bases de treino
 #%%
 # ## Utilizando cross validation com 10 validações para prever com o modelo criado
 y_pred_dtc = cross_val_predict(class_dtc, x_test, y_test, cv=10)
@@ -305,7 +304,7 @@ df_curvas
 
 del time1, time2, tempo_minutos
 #%%
-# 4.3. DECISION TREE CLASSIFIER WITH GRID SEARCH CV
+# 12.2. DECISION TREE CLASSIFIER WITH GRID SEARCH CV
 # =============================================
 #%%
 ### Matriz de parâmetros para o gridsearchcv
@@ -403,7 +402,7 @@ del time1, time2, tempo_minutos
 
 
 #%%
-# 4.5. RANDOM FOREST CLASSIFIER
+# 12.3. RANDOM FOREST CLASSIFIER
 # =============================================
 #%%
 ## Criando e treinando o modelo
@@ -478,7 +477,7 @@ df_curvas
 del time1, time2, tempo_minutos
 
 #%%
-# 4.7. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV
+# 12.4. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV
 # =============================================
 #%%
 ### Matriz de parâmetros para o gridsearchcv
@@ -583,7 +582,7 @@ del time1, time2, tempo_minutos
 
 
 #%%
-# 4.9. LOGISTIC REGRESSION
+# 12.5. LOGISTIC REGRESSION
 # =============================================
 time1 = time.perf_counter()
 log_reg = LogisticRegression()
@@ -655,7 +654,7 @@ df_curvas
 
 del time1, time2, tempo_minutos
 #%%
-# 4.10. LOGISTIC REGRESSION WITH GRID SEARCH CV
+# 12.6. LOGISTIC REGRESSION WITH GRID SEARCH CV
 # =============================================
 time1 = time.perf_counter()
 
@@ -751,7 +750,7 @@ del time1, time2, tempo_minutos
 
 
 #%%
-# 4.11. XGBoost
+# 12.7. XGBoost
 # =============================================
 time1 = time.perf_counter()
 
@@ -824,7 +823,7 @@ df_curvas
 del time1, time2, tempo_minutos
 
 #%%
-# 4.12. XGBoost com Grid Search CV
+# 12.8. XGBoost com Grid Search CV
 # =============================================
 time1 = time.perf_counter()
 
@@ -913,7 +912,7 @@ df_curvas
 del time1, time2, tempo_minutos
 
 #%%
-# 4.13. LightGBM
+# 12.9. LightGBM
 # =============================================
 time1 = time.perf_counter()
 
@@ -986,7 +985,7 @@ df_curvas
 
 del time1, time2, tempo_minutos
 #%%
-# 4.14. LightGBM com GridSearchCV
+# 12.10. LightGBM com GridSearchCV
 # =============================================
 time1 = time.perf_counter()
 
@@ -1063,8 +1062,6 @@ plt.show()
 
 time2 = time.perf_counter()
 tempo_minutos = (time2 - time1)/60
-#%%
-# Salvando resultados
 df_resultados = pd.concat([df_resultados, pd.DataFrame([{'Modelo': 'LightGBM with Grid Search CV', 'Acurácia': acuracia_lgbm_opt,
                       'Precisão': precisao_lgbm_opt, 'Sensibilidade_Recall': sensibilidade, 'Especificidade': especificidade,
                       'F1-Score': f1_lgbm_opt, 'ROC AUC': roc_auc_lgbm_opt, 'fpr': fpr_lgbm_opt, 'tpr': tpr_lgbm_opt, 'tempo_min': tempo_minutos}])], ignore_index=True)
@@ -1081,12 +1078,16 @@ df_curvas
 
 del time1, time2, tempo_minutos
 #%%
-df_resultados.head(20)
-df_resultados.to_excel("df_resultadosv11.xlsx")
-df_curvas.to_csv("df_curvasv02.csv")
-df_curvas.to_excel("df_curvasv02.xlsx")
+# 13. RESULTS EXPORTING
+# ==========================================
+#%%
+# 13.1. Exporting results to Excel and CSV
+df_resultados.to_excel("df_resultadosv11.xlsx") # resultados do modelo em xlsx
+df_curvas.to_csv("df_curvasv02.csv") # dados para geração de curvas do modelo em csv
+df_curvas.to_excel("df_curvasv02.xlsx") # dados para geração de curvas do modelo em xlsx
 
-import joblib
+#%%
+# 13.2. Exporting models to pkl
 joblib.dump(class_dtc,'class_dtc.pkl')
 joblib.dump(class_dtc_optimal,'class_dtc_optimal.pkl')
 joblib.dump(class_rf,'class_rf.pkl')
