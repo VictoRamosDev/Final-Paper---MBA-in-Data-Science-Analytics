@@ -50,6 +50,10 @@ import time
 
 ### 1.2.4. Biblioteca para exportação dos modelos de aprendizado de máquina
 import joblib
+
+#%%
+## 1.3. Importando funções criadas neste projeto
+from functions_support import *
 #%%
 # 2. DATA IMPORTING
 # ==========================================
