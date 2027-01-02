@@ -27,7 +27,6 @@ from sklearn.metrics import accuracy_score, auc, classification_report, \
 ### 1.1.6. Pré-processamento dos dados
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, OneHotEncoder, PolynomialFeatures
 from statstests.process import stepwise
-from imblearn.over_sampling import SMOTE
 
 ### 1.1.7. Pipeline
 from sklearn.pipeline import Pipeline
@@ -49,21 +48,19 @@ import seaborn
 ### 1.2.3. Bibliotecas para quantificar a performance do código / máquina onde está sendo hospedado
 import time
 #%%
-# 2. DATA IMPORTING, CLEANING AND WRANGLING
+# 2. DATA IMPORTING
+# ==========================================
+# Importando dados
+df = pd.read_csv(r'No Show Medical Appointments.csv')
+
+# 3. DATA WRANGLING
 # ==========================================
 
-#%%
-# Importando dados
-df = pd.read_csv('Datasets/No Show Medical Appointments.csv')
-
-#%%
-df['Handcap'] = df['Handcap'].clip(upper=1)
-df['total_comor'] = df['Hipertension'] + df['Alcoholism'] + df['Diabetes'] + df['Handcap']
-#%%
-# Transformando coluna de objeto para datetime
+# 3.1. Colunas object para datetime (é o tipo de dados que armazena)
 df['ScheduledDay'] = pd.to_datetime(df['ScheduledDay'])
 df['AppointmentDay'] = pd.to_datetime(df['AppointmentDay'])
-# Transformando colunas numéricas para categoria
+
+# 3.2. Transformando colunas numéricas para categoria
 df['Scholarship'] = df['Scholarship'].astype('category')
 df['Hipertension'] = df['Hipertension'].astype('category')
 df['Diabetes'] = df['Diabetes'].astype('category')
@@ -71,112 +68,72 @@ df['Alcoholism'] = df['Alcoholism'].astype('category')
 df['Handcap'] = df['Handcap'].astype('category')
 df['SMS_received'] = df['SMS_received'].astype('category')
 df['PatientId'] = df['PatientId'].astype('category')
+
+# 3.3. Renomeando coluna objetivo (NoShow) e transformando-a em tipo booleano
 df.rename(columns={'No-show': 'NoShow'}, inplace=True)
 df['NoShow'] = df['NoShow'] == "Yes"
 
+# 3.4. Determinando o máximo de Handcap como 1, ou seja, passa basicamente a ser uma coluna booleana que, após este tratamento, terá 0 ou 1
+df['Handcap'] = df['Handcap'].clip(upper=1)
+
+# Nenhuma ação em especial, apenas visualiação dos dados
 df.describe(include='all')
-
 df.info()
-
-# Transformando coluna de idade em coluna de faixa etária
-#df['Age_group'] = np.where(df['Age'] < 18, 'Child',
-#                              np.where(df['Age'] < 50, 'Adult', 'Senior'))
-
-#df['Age_group'] = np.where(df['Age'] < 11, 'Child',
-#                           np.where(df['Age'] < 18, 'Teenager',
-#                                    np.where(df['Age'] < 34, 'Adult 1',
-#                                             np.where(df['Age'] < 50, 'Adult 2', 'Senior'))))
-
-
-#df_datas.head()
-
-
-
-
-# Taxa média de falta por paciente considerando o todo
-#df['NoShow_Pct'] = df.groupby('PatientId')['NoShow'].transform('sum') /\
-#    df.groupby('PatientId')['PatientId'].transform('count')
-
-# Coluna que diz se é o primeiro agendamento do paciente
-#df['is_first_appointment'] = (df.groupby('PatientId').cumcount() == 0).astype(int)
-#df['is_first_appointment'] = df['is_first_appointment'].astype('object')
-
-# Coluna que diz se o paciente faltou o último agendamento
-#df = df.sort_values(['PatientId', 'AppointmentDay'])
-#df['NoShow_LastApp'] = df.groupby('PatientId')['NoShow'].shift(1)
-#df['NoShow_LastApp'] = df['NoShow_LastApp'].fillna(False)
-#df['NoShow_LastApp'] = df['NoShow_LastApp'].astype(int)
-#df['NoShow_LastApp'] = df['NoShow_LastApp'].astype('object')
-
-#df['NoShow_LastApp'].value_counts()
-#%
-
 df.head()
-#%%
-# Criando cópias do dataframe para fazer diferentes tipos de análise
-## Dataframe apenas com as características gerais dos pacientes
-df_carac_pct = df.copy()
-df_carac_pct = df_carac_pct.drop(columns=['AppointmentID', 'PatientId', 'AppointmentDay', 'ScheduledDay'])
 
-## Dataframe apenas com as características de datas
-df_datas = df.copy()
-#df_datas = df_datas.drop(columns=['Age', 'Alcoholism', 'Handcap'])
-# %%
-# Transformando coluna de datas em informações
-## Diferença entre data do agendamento e data da consulta
-df_datas['diff_days'] = (df['AppointmentDay'].dt.normalize() - df['ScheduledDay'].dt.normalize()).dt.days
-## Quando a consulta foi agendada
-df_datas['SD_weekday'] = df_datas['ScheduledDay'].dt.dayofweek
-df_datas['SD_monthday'] = df_datas['ScheduledDay'].dt.day
-df_datas['SD_month'] = df_datas['ScheduledDay'].dt.month
-df_datas['SD_weekmonth'] = np.where(df_datas['SD_monthday'] <= 7, 1,
-                                       np.where(df_datas['SD_monthday'] <= 14, 2,
-                                               np.where(df_datas['SD_monthday'] <= 21, 3, 
-                                                        np.where(df_datas['SD_monthday'] <= 28, 4, 5))))
-df_datas['SD_time'] = np.where((df_datas['ScheduledDay'].dt.hour >= 5) & (df_datas['ScheduledDay'].dt.hour < 12), 'Morning',
-                                           np.where(df_datas['ScheduledDay'].dt.hour < 18, 'Afternoon', 'Night'))
-
-## Para quando a consulta foi agendada
-df_datas['AD_weekday'] = df_datas['AppointmentDay'].dt.dayofweek
-df_datas['AD_monthday'] = df_datas['AppointmentDay'].dt.day
-df_datas['AD_month'] = df_datas['AppointmentDay'].dt.month
-df_datas['AD_weekmonth'] = np.where(df_datas['AD_monthday'] <= 7, 1,
-                                       np.where(df_datas['AD_monthday'] <= 14, 2,
-                                               np.where(df_datas['AD_monthday'] <= 21, 3, 
-                                                        np.where(df_datas['AD_monthday'] <= 28, 4, 5))))
-df_datas['AD_time'] = np.where((df_datas['AppointmentDay'].dt.hour >= 5) & (df_datas['AppointmentDay'].dt.hour < 12), 'Morning',
-                                           np.where(df_datas['AppointmentDay'].dt.hour < 18, 'Afternoon', 'Night'))
 
 #%%
-df_datas.drop(columns=['AppointmentID', 'SD_monthday', 'AD_monthday'], inplace=True)
+# 4. FEATURE ENGINEERING parte 1
+# ==========================================
+# 4.1. Criando coluna de total de comorbidades: é a soma da quantidade total de comorbidades que o paciente pode ter.
+df['total_comor'] = df['Hipertension'] + df['Alcoholism'] + df['Diabetes'] + df['Handcap']
+
+## 4.2. Criando coluna diff_days: Diferença entre data do agendamento e data da consulta
+df['diff_days'] = (df['AppointmentDay'].dt.normalize() - df['ScheduledDay'].dt.normalize()).dt.days
+
+## 4.3. Criando colunas derivadas das variáveis de data
+### 4.3.1. Criando colunas derivadas da variável Data de realização do agendamento ("ScheduledDay")
+df['SD_weekday'] = df['ScheduledDay'].dt.dayofweek
+df['SD_monthday'] = df['ScheduledDay'].dt.day
+df['SD_month'] = df['ScheduledDay'].dt.month
+df['SD_weekmonth'] = np.where(df['SD_monthday'] <= 7, 1,
+                                       np.where(df['SD_monthday'] <= 14, 2,
+                                               np.where(df['SD_monthday'] <= 21, 3, 
+                                                        np.where(df['SD_monthday'] <= 28, 4, 5))))
+df['SD_time'] = np.where((df['ScheduledDay'].dt.hour >= 5) & (df['ScheduledDay'].dt.hour < 12), 'Morning',
+                                           np.where(df['ScheduledDay'].dt.hour < 18, 'Afternoon', 'Night'))
+
+## 4.3.2. Criando colunas derivadas da variável Data de realização da consulta ("AppointmentDay")
+df['AD_weekday'] = df['AppointmentDay'].dt.dayofweek
+df['AD_monthday'] = df['AppointmentDay'].dt.day
+df['AD_month'] = df['AppointmentDay'].dt.month
+df['AD_weekmonth'] = np.where(df['AD_monthday'] <= 7, 1,
+                                       np.where(df['AD_monthday'] <= 14, 2,
+                                               np.where(df['AD_monthday'] <= 21, 3, 
+                                                        np.where(df['AD_monthday'] <= 28, 4, 5))))
+df['AD_time'] = np.where((df['AppointmentDay'].dt.hour >= 5) & (df['AppointmentDay'].dt.hour < 12), 'Morning',
+                                           np.where(df['AppointmentDay'].dt.hour < 18, 'Afternoon', 'Night'))
+
 #%%
-X.info()
+df.drop(columns=[
+    'AppointmentID', # removida pois se trata do id do agendamento, ou seja, é um ID único por linha, o que não trará nenhum benefício para o trabalho de predição com aprendizado de máquina
+    'SD_monthday', # removida pois já foi utilizada para o seu propósito que era a criação de SD_weekmonth
+    'AD_monthday', # removida pois já foi utilizada para o seu propósito que era a criação de AD_weekmonth
+    'Alcoholism', 'Diabetes', 'Hipertension', 'Handcap' # removidas para não gerar multicolinearidade com 'total_comor'
+    ], inplace=True)
+
+#%%
+# 5. DATA CLEANING
+# ==========================================
 # Dropando linhas que não estão com dados conforme
-df_datas = df_datas[df_datas['Age'] > 0]
-df_datas = df_datas[df_datas['diff_days'] >= 0]
-#df_datas = df_datas[(df_datas['diff_days'] > 0) & (df_datas['diff_days'] <= 50)]
-#%%
-teste = df_datas.info()
-teste = pd.DataFrame(df_datas.info())
+df = df[df['Age'] > 0] # Não existem pessoas com idade negativa. Qualquer observação com dados desta natureza foi ignorada
+df = df[df['diff_days'] >= 0] # Se diff_days < 0, a consulta aconteceu antes mesmo de ser marcada, o que é logicamente impossível. Portanto, qualquer observação com dados desta natureza foi ignorada
 
 #%%
-#df_datas.drop(columns=['AD_weekday', 'AD_month', 'AD_weekmonth', 'AD_time'], inplace=True)
-#df_datas.drop(columns=['SD_weekday', 'SD_month', 'SD_weekmonth', 'SD_time'], inplace=True)
-# %%
-#df_datas['SD_month'] = df_datas['SD_month'].astype('object')
-#df_datas['SD_weekmonth'] = df_datas['SD_weekmonth'].astype('object')
-#df_datas['AD_month'] = df_datas['AD_month'].astype('object')
-#df_datas['AD_weekmonth'] = df_datas['AD_weekmonth'].astype('object')
+## seção sobre divisão de base de dados aqui
 
-#%%
-# %%
-# Definindo conjunto de treino e conjunto de teste
-
-
-df_datas.drop(columns=['Alcoholism', 'Diabetes', 'Hipertension', 'Handcap'], inplace=True)
-
-X = df_datas
-y = df_datas['NoShow']
+X = df
+y = df['NoShow']
 
 
 x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1974)
@@ -189,7 +146,6 @@ x_train['NoShow_Bairro'] = (x_train.groupby('Neighbourhood')['NoShow'].transform
     (df.groupby('Neighbourhood')['Neighbourhood'].transform('count') - 1)
 x_train['NoShow_Bairro'] = x_train['NoShow_Bairro'].fillna(0)
 
-
 ## Métrica de taxa média de falta por paciente baseado no passado
 x_train = x_train.sort_values(['PatientId', 'AppointmentDay'])
 x_train['NoShow_Pct'] = (
@@ -197,7 +153,6 @@ x_train['NoShow_Pct'] = (
     .transform(lambda x: x.expanding().mean().shift(1))
 )
 x_train['NoShow_Pct'] = x_train['NoShow_Pct'].fillna(0)
-
 
 #%%
 # Imputando valores de bairro para x_test
@@ -212,7 +167,6 @@ x_test['NoShow_Bairro'] = x_test['NoShow_Bairro'].fillna(media_global_treino)
 medias_pessoa = x_train.groupby('PatientId')['NoShow'].mean()
 media_global_pessoa = medias_pessoa.mean()
 
-medias_pessoa
 #%%
 x_test['NoShow_Pct'] = x_test['PatientId'].map(medias_pessoa)
 x_test['NoShow_Pct'] = x_test['NoShow_Pct'].fillna(media_global_pessoa)
@@ -260,36 +214,19 @@ x_train = pd.get_dummies(x_train, drop_first=True, dtype=int)
 x_test = pd.get_dummies(x_test, drop_first=True, dtype=int)
 X = pd.get_dummies(X, drop_first=True, dtype=int)
 
-len(X.columns)
-len(x_train.columns)
-len(x_test.columns)
+if not (len(X.columns) == len(x_train.columns) == len(x_test.columns)):
+    raise ValueError("Column counts do not match!")
+
 #%%
 df_dummizado = X
 df_dummizado['NoShow'] = y
-#%%
-# Taxa média de falta por bairro
-#df_datas['SD_time'].value_counts()
 
-# %%
-# Dummizando o dataframe
-#df_datas = pd.get_dummies(df_datas, drop_first=True, dtype='int')
-#df_datas.drop(columns=['SD_month_11'], inplace=True)
-#df_datas.head()
-
-#%%
-# Doing oversampling with SMOTE to balance the classes in the training set
-smote = SMOTE(random_state=1974)
-x_train_smote, y_train_smote = smote.fit_resample(x_train, y_train)
 #%%
 # 3. Dataframe para compilar os resultados dos modelos
 df_resultados = pd.DataFrame(columns=['Modelo', 'Acurácia', 'Precisão', 'Sensibilidade_Recall', 'Especificidade', 'F1-Score', 'ROC AUC', 'fpr', 'tpr', 'tempo_min'])
 df_curvas = pd.DataFrame(columns=['Modelo'])
 
 y_test.value_counts()
-
-19934/(69828)
-14998/(14998 + 37373)
-4936/(4936 + 12521)
 
 #%%
 # 4. MACHINE LEARNING
@@ -363,82 +300,6 @@ df_curvas = pd.concat([df_curvas, pd.Series(precisions_dtc, name='precision_dtc'
 df_curvas = pd.concat([df_curvas, pd.Series(recalls_dtc, name='recall_dtc')], axis=1)
 df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_dtc, name='thresholds_pr_dtc')], axis=1)
 df_curvas.drop(columns=['Modelo'], inplace=True)
-df_curvas
-
-
-del time1, time2, tempo_minutos
-# %%
-# 4.2. DECISION TREE CLASSIFIER WITH SMOTE
-# =============================================
-#%%
-## Criando e treinando o modelo
-time1 = time.perf_counter()
-class_dtc_smote = DecisionTreeClassifier()
-class_dtc_smote.fit(x_train_smote, y_train_smote)
-#%%
-## Utilizando cross validation com 10 validações para prever com o modelo criado
-y_pred_dtc_smote = cross_val_predict(class_dtc_smote, x_test, y_test, cv=10)
-
-# %%
-### Avaliando o modelo - Classification Report
-print(classification_report(y_test, y_pred_dtc_smote))
-# %%
-### Avaliando o modelo - Confusion Matrix
-print(confusion_matrix(y_test, y_pred_dtc_smote))
-#%%
-### Coletando as taxas
-vn, fp, fn, vp = confusion_matrix(y_test, y_pred_dtc_smote).ravel()
-# %%
-### Avaliando o modelo - ROC AUC
-y_prob_dtc_smote = cross_val_predict(
-    class_dtc_smote, x_test, y_test, cv=10, method='predict_proba')
-y_scores_dtc_smote = y_prob_dtc_smote[:, 1]
-
-fpr_dtc_smote, tpr_dtc_smote, thresholds_dtc_smote = roc_curve(y_test, y_scores_dtc_smote)
-plt.plot(fpr_dtc_smote, tpr_dtc_smote, linewidth=2, label='label')
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-roc_auc_dtc_smote = roc_auc_score(y_test, y_scores_dtc_smote)
-print(roc_auc_dtc_smote)
-
-#%%
-# Métricas
-acuracia_dtc_smote = accuracy_score(y_test, y_pred_dtc_smote)
-precisao_dtc_smote = precision_score(y_test, y_pred_dtc_smote)
-f1_dtc_smote = f1_score(y_test, y_pred_dtc_smote)
-sensibilidade = vp / (vp + fn)
-especificidade = vn / (vn + fp)
-del vn, fp, fn, vp
-#%%
-# Salvando resultados
-
-#%%
-precisions_dtc_smote, recalls_dtc_smote, thresholds_pr_dtc_smote = precision_recall_curve(y_test, y_scores_dtc_smote)
-plt.plot(thresholds_pr_dtc_smote, precisions_dtc_smote[:-1], "b--", label="Precision")
-plt.plot(thresholds_pr_dtc_smote, recalls_dtc_smote[:-1], "g-", label="Recall")
-plt.xlabel("Threshold")
-plt.legend(loc="center left")
-plt.ylim([0, 1])
-plt.show()
-
-time2 = time.perf_counter()
-tempo_minutos = (time2 - time1)/60
-
-df_resultados = pd.concat([df_resultados, pd.DataFrame([{'Modelo': 'Decision Tree Classifier w/ SMOTE', 'Acurácia': acuracia_dtc_smote,
-                      'Precisão': precisao_dtc_smote, 'Sensibilidade_Recall': sensibilidade, 'Especificidade': especificidade,
-                      'F1-Score': f1_dtc_smote, 'ROC AUC': roc_auc_dtc_smote, 'fpr': fpr_dtc_smote, 'tpr': tpr_dtc_smote, 'tempo_min': tempo_minutos}])], ignore_index=True)
-
-df_resultados.head(20)
-
-df_curvas = pd.concat([df_curvas, pd.Series(tpr_dtc_smote, name='tpr_dtc_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(fpr_dtc_smote, name='fpr_dtc_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_dtc_smote, name='thresholds_dtc_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(precisions_dtc_smote, name='precision_dtc_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(recalls_dtc_smote, name='recall_dtc_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_dtc_smote, name='thresholds_pr_dtc_smote')], axis=1)
 df_curvas
 
 
@@ -540,102 +401,6 @@ df_curvas
 
 del time1, time2, tempo_minutos
 
-#%%
-# 4.4. DECISION TREE CLASSIFIER WITH GRID SEARCH CV and SMOTE
-# =============================================
-#%%
-time1 = time.perf_counter()
-### Matriz de parâmetros para o gridsearchcv
-param_grid = {'max_depth': [3, 5, 10, 20, None],
-              'min_samples_split': [2, 5, 10, 20, None],
-              'min_samples_leaf': [1, 2, 4, 8, 10, 20, None],
-              'criterion': ['gini', 'entropy', 'log_loss'],
-              'class_weight':['balanced', 'balanced_subsample', None]
-            }
-# %%
-### Criando e treinando o modelo de gridsearchcv
-class_dtc_gs_smote = GridSearchCV(
-            estimator=class_dtc,
-            param_grid=param_grid,
-            cv=10,
-            n_jobs=-1,
-            scoring='recall'
-            )
-
-class_dtc_gs_smote.fit(x_train_smote, y_train_smote)
-print(class_dtc_gs_smote.best_params_)
-
-#%%
-# Árvore ótima
-class_dtc_optimal_smote = class_dtc_gs_smote.best_estimator_
-class_dtc_optimal_smote.fit(x_train_smote, y_train_smote)
-#%%
-## Utilizando cross validation com 10 validações para prever com o modelo criado
-y_pred_dtc_opt_smote = cross_val_predict(class_dtc_optimal_smote, x_test, y_test, cv=10)
-# %%
-### Avaliando o modelo - Classification Report
-print(classification_report(y_test, y_pred_dtc_opt_smote))
-# %%
-### Avaliando o modelo - Confusion Matrix
-print(confusion_matrix(y_test, y_pred_dtc_opt_smote))
-#%%
-### Coletando as taxas
-vn, fp, fn, vp = confusion_matrix(y_test, y_pred_dtc_opt_smote).ravel()
-# %%
-### Avaliando o modelo - ROC AUC
-y_prob_dtc = cross_val_predict(
-    class_dtc_optimal_smote, x_test, y_test, cv=10, method='predict_proba')
-y_scores_dtc_opt_smote = y_prob_dtc[:, 1]
-
-fpr_dtc_opt_smote, tpr_dtc_opt_smote, thresholds_dtc_opt_smote = roc_curve(y_test, y_scores_dtc_opt_smote)
-plt.plot(fpr_dtc_opt_smote, tpr_dtc_opt_smote, linewidth=2, label='label')
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-roc_auc_dtc = roc_auc_score(y_test, y_scores_dtc_opt_smote)
-print(roc_auc_dtc)
-
-#%%
-# Métricas
-acuracia_dtc = accuracy_score(y_test, y_pred_dtc_opt_smote)
-precisao_dtc = precision_score(y_test, y_pred_dtc_opt_smote)
-f1_dtc = f1_score(y_test, y_pred_dtc_opt_smote)
-sensibilidade = vp / (vp + fn)
-especificidade = vn / (vn + fp)
-del vn, fp, fn, vp
-
-#%%
-precisions_opt_smote, recalls_opt_smote, thresholds_pr_dtc_opt_smote = precision_recall_curve(y_test, y_scores_dtc_opt_smote)
-plt.plot(thresholds_pr_dtc_opt_smote, precisions_opt_smote[:-1], "b--", label="Precision")
-plt.plot(thresholds_pr_dtc_opt_smote, recalls_opt_smote[:-1], "g-", label="Recall")
-plt.xlabel("Threshold")
-plt.legend(loc="center left")
-plt.ylim([0, 1])
-plt.show()
-
-time2 = time.perf_counter()
-tempo_minutos = (time2 - time1)/60
-#%%
-# Salvando resultados
-df_resultados = pd.concat([df_resultados, pd.DataFrame([{'Modelo': 'Decision Tree Classifier w/ SMOTE and Grid Search CV', 'Acurácia': acuracia_dtc,
-                      'Precisão': precisao_dtc, 'Sensibilidade_Recall': sensibilidade, 'Especificidade': especificidade,
-                      'F1-Score': f1_dtc, 'ROC AUC': roc_auc_dtc, 'fpr': fpr_dtc_opt_smote, 'tpr': tpr_dtc_opt_smote, 'tempo_min': tempo_minutos}])], ignore_index=True)
-
-df_resultados.head(20)
-
-
-df_curvas = pd.concat([df_curvas, pd.Series(tpr_dtc_opt_smote, name='tpr_dtc_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(fpr_dtc_opt_smote, name='fpr_dtc_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_dtc_opt_smote, name='thresholds_dtc_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(precisions_opt_smote, name='precision_dtc_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(recalls_opt_smote, name='recall_dtc_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_dtc_opt_smote, name='thresholds_pr_dtc_opt_smote')], axis=1)
-df_curvas
-
-del time1, time2, tempo_minutos
-
 
 #%%
 # 4.5. RANDOM FOREST CLASSIFIER
@@ -712,80 +477,6 @@ df_curvas
 
 del time1, time2, tempo_minutos
 
-# %%
-# 4.6. RANDOM FOREST CLASSIFIER WITH SMOTE
-# =============================================
-#%%
-## Criando e treinando o modelo
-time1 = time.perf_counter()
-class_rf_smote = RandomForestClassifier()
-class_rf_smote.fit(x_train_smote, y_train_smote)
-## Utilizando cross validation com 10 validações para prever com o modelo criado
-y_pred_rf_smote = cross_val_predict(class_rf_smote, x_test, y_test, cv=10)
-
-# %%
-### Avaliando o modelo - Classification Report
-print(classification_report(y_test, y_pred_rf_smote))
-# %%
-### Avaliando o modelo - Confusion Matrix
-print(confusion_matrix(y_test, y_pred_rf_smote))
-#%%
-### Coletando as taxas
-vn, fp, fn, vp = confusion_matrix(y_test, y_pred_rf_smote).ravel()
-# %%
-### Avaliando o modelo - ROC AUC
-y_prob_rf_smote = cross_val_predict(
-    class_rf_smote, x_test, y_test, cv=10, method='predict_proba')
-y_scores_rf_smote = y_prob_rf_smote[:, 1]
-
-fpr_rf_smote, tpr_rf_smote, thresholds_rf_smote = roc_curve(y_test, y_scores_rf_smote)
-plt.plot(fpr_rf_smote, tpr_rf_smote, linewidth=2, label='label')
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-roc_auc_rf_smote = roc_auc_score(y_test, y_scores_rf_smote)
-print(roc_auc_rf_smote)
-
-#%%
-# Métricas
-acuracia_rf_smote = accuracy_score(y_test, y_pred_rf_smote)
-precisao_rf_smote = precision_score(y_test, y_pred_rf_smote)
-f1_rf_smote = f1_score(y_test, y_pred_rf_smote)
-sensibilidade = vp / (vp + fn)
-especificidade = vn / (vn + fp)
-del vn, fp, fn, vp
-
-#%%
-precisions_rf_smote, recalls_rf_smote, thresholds_pr_rf_smote = precision_recall_curve(y_test, y_scores_rf_smote)
-plt.plot(thresholds_pr_rf_smote, precisions_rf_smote[:-1], "b--", label="Precision")
-plt.plot(thresholds_pr_rf_smote, recalls_rf_smote[:-1], "g-", label="Recall")
-plt.xlabel("Threshold")
-plt.legend(loc="center left")
-plt.ylim([0, 1])
-plt.show()
-
-time2 = time.perf_counter()
-tempo_minutos = (time2 - time1)/60
-
-#%%
-# Salvando resultados
-df_resultados = pd.concat([df_resultados, pd.DataFrame([{'Modelo': 'Random Forest Classifier w/ SMOTE', 'Acurácia': acuracia_rf_smote,
-                      'Precisão': precisao_rf_smote, 'Sensibilidade_Recall': sensibilidade, 'Especificidade': especificidade,
-                      'F1-Score': f1_rf_smote, 'ROC AUC': roc_auc_rf_smote, 'fpr': fpr_rf_smote, 'tpr': tpr_rf_smote, 'tempo_min': tempo_minutos}])], ignore_index=True)
-
-df_resultados.head(20)
-
-df_curvas = pd.concat([df_curvas, pd.Series(tpr_rf_smote, name='tpr_rf_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(fpr_rf_smote, name='fpr_rf_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_rf_smote, name='thresholds_rf_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(precisions_rf_smote, name='precision_rf_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(recalls_rf_smote, name='recall_rf_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf_smote, name='thresholds_pr_rf_smote')], axis=1)
-df_curvas
-
-del time1, time2, tempo_minutos
 #%%
 # 4.7. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV
 # =============================================
@@ -890,103 +581,6 @@ df_curvas
 
 del time1, time2, tempo_minutos
 
-#%%
-# 4.8. RANDOM FOREST CLASSIFIER WITH GRID SEARCH CV and SMOTE
-# =============================================
-#%%
-### Matriz de parâmetros para o gridsearchcv
-
-time1 = time.perf_counter()
-
-param_grid = {'max_depth': [3, 5, 10, 20, None],
-              'min_samples_split': [2, 5, 10, 20],
-              'min_samples_leaf': [1, 5, 10, 20],
-              'criterion': ['gini', 'entropy', 'log_loss'],
-              'n_estimators': [100, 200, 500],
-              'class_weight':['balanced']
-            }
-# %%
-### Criando e treinando o modelo de gridsearchcv
-class_rf_gs_smote = GridSearchCV(
-            estimator=class_rf,
-            param_grid=param_grid,
-            cv=10,
-            n_jobs=-1,
-            scoring='recall'
-            )
-
-class_rf_gs_smote.fit(x_train_smote, y_train_smote)
-print(class_rf_gs_smote.best_params_)
-
-#%%
-# Árvore ótima
-class_rf_optimal_smote = class_rf_gs_smote.best_estimator_
-class_rf_optimal_smote.fit(x_train_smote, y_train_smote)
-#%%
-## Utilizando cross validation com 10 validações para prever com o modelo criado
-y_pred_rf_opt_smote = cross_val_predict(class_rf_optimal_smote, x_test, y_test, cv=10)
-
-# %%
-### Avaliando o modelo - Classification Report
-print(classification_report(y_test, y_pred_rf_opt_smote))
-# %%
-### Avaliando o modelo - Confusion Matrix
-print(confusion_matrix(y_test, y_pred_rf_opt_smote))
-#%%
-### Coletando as taxas
-vn, fp, fn, vp = confusion_matrix(y_test, y_pred_rf_opt_smote).ravel()
-# %%
-### Avaliando o modelo - ROC AUC
-y_prob_rf = cross_val_predict(
-    class_rf_optimal_smote, x_test, y_test, cv=10, method='predict_proba')
-y_scores_rf_opt_smote = y_prob_rf[:, 1]
-
-fpr_rf_opt_smote, tpr_rf_opt_smote, thresholds_rf_opt_smote = roc_curve(y_test, y_scores_rf_opt_smote)
-plt.plot(fpr_rf_opt_smote, tpr_rf_opt_smote, linewidth=2, label='label')
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-roc_auc_rf = roc_auc_score(y_test, y_scores_rf_opt_smote)
-print(roc_auc_rf)
-
-#%%
-# Métricas
-acuracia_rf = accuracy_score(y_test, y_pred_rf_opt_smote)
-precisao_rf = precision_score(y_test, y_pred_rf_opt_smote)
-f1_rf = f1_score(y_test, y_pred_rf_opt_smote)
-sensibilidade = vp / (vp + fn)
-especificidade = vn / (vn + fp)
-del vn, fp, fn, vp
-
-#%%
-precisions_rf_opt_smote, recalls_rf_opt_smote, thresholds_pr_rf_opt_smote = precision_recall_curve(y_test, y_scores_rf_opt_smote)
-plt.plot(thresholds_pr_rf_opt_smote, precisions_rf_opt_smote[:-1], "b--", label="Precision")
-plt.plot(thresholds_pr_rf_opt_smote, recalls_rf_opt_smote[:-1], "g-", label="Recall")
-plt.xlabel("Threshold")
-plt.legend(loc="center left")
-plt.ylim([0, 1])
-plt.show()
-
-time2 = time.perf_counter()
-tempo_minutos = (time2 - time1)/60
-
-#%%
-# Salvando resultados
-df_resultados = pd.concat([df_resultados, pd.DataFrame([{'Modelo': 'Random Forest Classifier w/ SMOTE and Grid Search CV', 'Acurácia': acuracia_rf,
-                      'Precisão': precisao_rf, 'Sensibilidade_Recall': sensibilidade, 'Especificidade': especificidade,
-                      'F1-Score': f1_rf, 'ROC AUC': roc_auc_rf, 'fpr': fpr_rf_opt, 'tpr': tpr_rf_opt, 'tempo_min': tempo_minutos}])], ignore_index=True)
-
-df_curvas = pd.concat([df_curvas, pd.Series(tpr_rf_opt_smote, name='tpr_rf_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(fpr_rf_opt_smote, name='fpr_rf_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_rf_opt_smote, name='thresholds_rf_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(precisions_rf_opt_smote, name='precision_rf_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(recalls_rf_opt_smote, name='recall_rf_opt_smote')], axis=1)
-df_curvas = pd.concat([df_curvas, pd.Series(thresholds_pr_rf_opt_smote, name='thresholds_pr_rf_opt_smote')], axis=1)
-df_curvas
-
-df_resultados.head(20)
 
 #%%
 # 4.9. LOGISTIC REGRESSION
@@ -1494,205 +1088,12 @@ df_curvas.to_excel("df_curvasv02.xlsx")
 
 import joblib
 joblib.dump(class_dtc,'class_dtc.pkl')
-joblib.dump(class_dtc_smote,'class_dtc_smote.pkl')
 joblib.dump(class_dtc_optimal,'class_dtc_optimal.pkl')
-joblib.dump(class_dtc_gs_smote,'class_dtc_gs_smote.pkl')
 joblib.dump(class_rf,'class_rf.pkl')
-joblib.dump(class_rf_smote,'class_rf_smote.pkl')
 joblib.dump(class_rf_gs,'class_rf_gs.pkl')
-joblib.dump(class_rf_gs_smote,'class_rf_gs_smote.pkl')
 joblib.dump(log_reg,'log_reg.pkl')
 joblib.dump(log_reg_optimal,'log_reg_optimal.pkl')
 joblib.dump(xgb,'xgb.pkl')
 joblib.dump(xgb_opt,'xgb_opt.pkl')
 joblib.dump(lgbm,'lgbm.pkl')
 joblib.dump(lgbm_gs,'lgbm_gs.pkl')
-
-class_dtc class_dtc_smote class_dtc_optimal class_dtc_gs_smote class_rf class_rf_smote class_rf_gs class_rf_gs_smote log_reg log_reg_optimal xgb xgb_opt lgbm lgbm_gs
-#%%
-
-# 1. Ordenar cronologicamente por paciente e data
-df = df.sort_values(['PatientId', 'AppointmentDay'])
-df['NoShow'] = df['No-show'] == "Yes"
-
-# 2. Calcular a média expansiva deslocada por grupo
-df['NoShow_Pct'] = (
-    df.groupby('PatientId')['NoShow']
-    .transform(lambda x: x.expanding().mean().shift(1))
-)
-
-# 3. Tratar o primeiro registro de cada paciente (que será NaN por não ter histórico anterior)
-df['NoShow_Pct'] = df['NoShow_Pct'].fillna(0)
-
-#%%
-df.loc[df['PatientId'] == 56673438855979]
-df.head()
-#%%
-
-
-'''
-Método não utilizado no trabalho
-    Biblioteca statsmodels não utilizada pois não é integrada com grid search cv do sklearn
-log_reg = sm.Logit.from_formula('NoShow ~ Gender_M + Scholarship_1 + Hipertension_1 + Diabetes_1 + \
-       SMS_received_1 + Age_group_Child + Age_group_Senior + \
-       SD_month_2 + SD_month_3 + SD_month_4 + \
-       SD_month_5 + SD_month_6 + \
-       SD_month_12 + SD_weekmonth_2 + \
-       SD_weekmonth_3 + SD_weekmonth_4 + \
-       SD_weekmonth_5 + SD_time_Morning + \
-       SD_time_Night + AD_month_5 + \
-       AD_month_6 + AD_weekmonth_2 + \
-       AD_weekmonth_3 + AD_weekmonth_4 + \
-       AD_weekmonth_5', df_datas).fit(maxiter=5000)
-
-#%%
-summary_col([log_reg],
-            model_names=["MODELO"],
-            stars=True,
-            info_dict = {
-                'N':lambda x: "{0:d}".format(int(x.nobs)),
-                'Log-lik':lambda x: "{:.3f}".format(x.llf)
-        })
-
-#%%
-df_datas['phat'] = log_reg.predict()
-#%%
-fpr, tpr, thresholds =roc_curve(df_datas['NoShow'], df_datas['phat'])
-roc_auc = auc(fpr, tpr)
-gini = (roc_auc - 0.5)/(0.5)
-
-plt.plot(fpr, tpr)
-plt.plot(fpr, fpr, color='gray', linestyle='dashed')
-plt.title('Área abaixo da curva: %g' % round(roc_auc, 4) +
-          ' | Coeficiente de GINI: %g' % round(gini, 4))
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-
-
-#%%
-# reg log com stepwise
-step_challenger = stepwise(log_reg, pvalue_limit=0.05)
-
-df_datas['phat_2'] = step_challenger.predict()
-#%%
-fpr, tpr, thresholds =roc_curve(df_datas['NoShow'], df_datas['phat_2'])
-roc_auc = auc(fpr, tpr)
-gini = (roc_auc - 0.5)/(0.5)
-
-plt.plot(fpr, tpr)
-plt.plot(fpr, fpr, color='gray', linestyle='dashed')
-plt.title('Área abaixo da curva: %g' % round(roc_auc, 4) +
-          ' | Coeficiente de GINI: %g' % round(gini, 4))
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-
-#%%
-# log reg sklearn
-logistic_reg = LogisticRegression()
-logistic_reg.fit(X, y)
-
-y_pred = logistic_reg.predict(X)
-
-### Avaliando o modelo - Classification Report
-print(classification_report(y, y_pred))
-# %%
-### Avaliando o modelo - Confusion Matrix
-print(confusion_matrix(y, y_pred))
-# %%
-### Avaliando o modelo - ROC AUC
-y_prob_log = cross_val_predict(
-    logistic_reg, X, y, cv=10, method='predict_proba')
-y_scores_log = y_prob_log[:, 1]
-
-fpr_log, tpr_log, thresholds_log = roc_curve(y, y_scores_log)
-plt.plot(fpr_log, tpr_log, linewidth=2, label='label')
-plt.plot([0, 1], [0, 1], 'k--')
-plt.axis([0, 1, 0, 1])
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.show()
-roc_auclog = roc_auc_score(y, y_scores_log)
-print(roc_auclog)
-'''
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# %%
-# Lista de todas as colunas que você usou na fórmula
-colunas_modelo = [
-    'Gender_M', 'Scholarship_1', 'Hipertension_1', 'Diabetes_1', 'SMS_received_1',
-    'Age_group_Child', 'Age_group_Senior', 'SD_month_2', 'SD_month_3',
-    'SD_month_4', 'SD_month_5', 'SD_month_6',
-    'SD_month_12', 'SD_weekmonth_2', 'SD_weekmonth_3', 
-    'SD_weekmonth_4', 'SD_weekmonth_5', 'SD_time_Morning',
-    'SD_time_Night', 'AD_month_5', 'AD_month_6',
-    'AD_weekmonth_2', 'AD_weekmonth_3', 'AD_weekmonth_4',
-    'AD_weekmonth_5'
-]
-
-
-lista_colunas = df_datas.columns.tolist()
-# Mostra a média de NoShow para cada variável. 
-# Se a média for 0.0 ou 1.0, ou se a contagem for muito baixa, essa variável está quebrando o modelo.
-for col in lista_colunas:
-    print(f"\n--- Análise da coluna: {col} ---")
-    print(df_datas.groupby(col)['NoShow'].agg(['count', 'mean']))
-
-# %%
-df_datas.drop(columns=['SD_month_11'], inplace=True)
-# %%
-df.head()
-# %%
-df['test'] = (df['AppointmentDay'].dt.normalize() - df['ScheduledDay'].dt.normalize()).dt.days
-# %%
-df['booleano'] = df['No-show'] == "Yes"
-# %%
-df_test = df.groupby('Handcap', as_index=False)['booleano'].mean()
-# %%
-# Gerando um histograma da distribuição dos valores da coluna 'test'
-# Geração do gráfico de barras
-plt.figure()
-plt.bar(df_test['Handcap'], df_test['booleano'], color='steelblue')
-
-plt.title('Comparação entre Mercados', fontsize=14)
-plt.xlabel('Mercado', fontsize=12)
-plt.ylabel('Test', fontsize=12)
-plt.xticks(rotation=45, ha='right')
-plt.tight_layout()
-# %%
-df_test
-# %%
-'PatientId', 'AppointmentID', 'Neighbourhood', 'ScheduledDay', 'AppointmentDay', 'Alcoholism', 'Handcap'], inplace=True)
-'Age', 'SD_weekday', 'SD_monthday', 'AD_weekday', 'AD_monthday'], inplace=True)
-
-
-#%%
-medias_bairro_treino = y.groupby(X['Neighbourhood']).mean()
-
-# %%
-X
-# %%
-df_datas.columns
-# %%
-X.columns
-# %%
